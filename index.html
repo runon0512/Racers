@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2P Oval Racing (Split Screen)</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Courier New', Courier, monospace;
+            color: white;
+            overflow: hidden;
+        }
+        #gameContainer {
+            display: flex;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1;
+        }
+        canvas {
+            width: 50vw;
+            height: 100vh;
+            object-fit: cover;
+        }
+        .ui {
+            display: none; /* 初期状態では非表示 */
+            position: absolute;
+            top: 20px;
+            font-size: 18px;
+            background: rgba(0,0,0,0.6);
+            padding: 8px 15px;
+            border-radius: 4px;
+            pointer-events: none;
+        }
+        .dashboard {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .gauge-container {
+            width: 100px;
+            height: 50px;
+            overflow: hidden;
+            position: relative;
+            border-bottom: 2px solid #666;
+        }
+        .gauge-arc {
+            width: 100px;
+            height: 100px;
+            border: 8px solid #444;
+            border-top-color: #ff5555;
+            border-radius: 50%;
+            box-sizing: border-box;
+        }
+        .needle {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: 2px;
+            height: 45px;
+            background: #fff;
+            transform-origin: bottom center;
+            transform: rotate(-90deg);
+            transition: transform 0.1s;
+        }
+        #p1Ui { left: 20px; color: #ff5555; }
+        #p2Ui { right: 20px; color: #5555ff; }
+        #p2Ui .gauge-arc { border-top-color: #5555ff; }
+        .lap-counter { font-size: 24px; font-weight: bold; margin-top: 5px; }
+
+        /* ホーム画面のスタイル */
+        #homeScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        #homeScreen h1 {
+            font-size: 64px;
+            margin-bottom: 40px;
+            letter-spacing: 10px;
+            text-shadow: 4px 4px 0 #ff3333, -4px -4px 0 #3333ff;
+            animation: titleGlow 2s infinite alternate;
+        }
+        @keyframes titleGlow {
+            from { text-shadow: 4px 4px 0 #ff3333, -4px -4px 0 #3333ff; }
+            to { text-shadow: 6px 6px 15px #ff3333, -6px -6px 15px #3333ff; }
+        }
+        .menu-buttons {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+        .menu-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .menu-buttons button, .menu-buttons select {
+            background: linear-gradient(45deg, #ff3333, #3333ff);
+            border: none;
+            color: white;
+            padding: 15px 45px;
+            font-family: inherit;
+            font-size: 28px;
+            cursor: pointer;
+            border-radius: 50px;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .menu-buttons button:hover {
+            background: white;
+            color: #111;
+            transform: scale(1.1) translateY(-3px);
+            box-shadow: 0 0 30px rgba(255,255,255,0.6);
+        }
+        .menu-buttons select {
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.5);
+            border-radius: 10px;
+            font-size: 18px;
+            padding: 10px 20px;
+            backdrop-filter: blur(5px);
+        }
+        #coinDisplay {
+            color: #ffd700;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        /* エディター画面のスタイル */
+        #createMenu {
+            position: absolute;
+            top: 0; /* 変更なし */
+            left: 0; /* 変更なし */
+            width: 100%;
+            height: 100%;
+            background: #222;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1100;
+        }
+        /* 強化メニューのスタイル */
+        #upgradeMenu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1200;
+        }
+        .upgrade-item {
+            background: #333;
+            padding: 20px;
+            border-radius: 15px;
+            margin: 10px;
+            width: 300px;
+            text-align: center;
+            border: 2px solid #555;
+        }
+        .pixel-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 35px);
+            grid-template-rows: repeat(14, 35px);
+            gap: 2px;
+            background: #444;
+            padding: 10px;
+            border: 4px solid #666;
+            position: relative;
+        }
+        .pixel {
+            width: 35px;
+            height: 35px;
+            background: #333;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.1);
+            z-index: 2;
+        }
+        .palette {
+            display: flex;
+            margin-top: 20px;
+            gap: 10px;
+        }
+        .color-swatch {
+            width: 40px;
+            height: 40px;
+            border: 2px solid white;
+            cursor: pointer;
+        }
+        .color-swatch.active {
+            transform: scale(1.2);
+            border-color: #0ff;
+        }
+        .material-selector {
+            display: flex;
+            margin-top: 10px;
+            gap: 10px;
+            background: #333;
+            padding: 5px;
+            border-radius: 4px;
+        }
+        .material-btn {
+            background: #444;
+            border: 1px solid #666;
+            color: white;
+            padding: 5px 12px;
+            cursor: pointer;
+            font-size: 13px;
+            white-space: nowrap; /* Prevent text wrapping */
+            font-family: inherit;
+        }
+        .material-btn.active {
+            background: #ffaa00;
+            color: #000;
+            border-color: #fff;
+            font-weight: bold;
+        }
+        .material-btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-left: 10px;
+        }
+        #customColorPicker {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            border: none;
+            cursor: pointer;
+        }
+        /* エディター内のタイヤガイド */
+        .tire-guide {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #111;
+            border-radius: 5px;
+            z-index: 0;
+            opacity: 0.3;
+            pointer-events: none;
+        }
+        #statusInfo {
+            margin: 15px;
+            font-size: 14px;
+            color: #aaa;
+        }
+
+        /* カウントダウンとリザルト */
+        #overlayLayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            pointer-events: none;
+        }
+        #countdownText {
+            font-size: 120px;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(255,255,255,0.8);
+        }
+        #resultScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 3000;
+        }
+    </style>
+</head>
+<body>
+    <div id="homeScreen">
+        <h1>OVAL RACING</h1>
+        <div class="menu-buttons">
+            <div id="coinDisplay">COINS: <span id="currentCoins">0</span></div>
+            <div class="menu-row">
+                <div>
+                    1P: <select id="p1MachineSelect" onchange="updateHomeLevelDisplay()">
+                        <option value="blueDragoon">BLUE DRAGOON</option>
+                        <option value="ragnarokShield">RAGNAROK SHIELD</option>
+                    </select>
+                </div>
+                <div>
+                    2P: <select id="p2MachineSelect" onchange="updateHomeLevelDisplay()">
+                        <option value="blueDragoon">BLUE DRAGOON</option>
+                        <option value="ragnarokShield">RAGNAROK SHIELD</option>
+                    </select>
+                </div>
+            </div>
+            <div id="levelDisplay" style="margin-bottom: 10px; color: #aaa;"></div>
+            <div class="menu-row">
+                <button onclick="startGame()">PLAY</button>
+                <button onclick="openUpgradeMenu()">UPGRADE</button>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <input type="password" id="createPassword" placeholder="パスワード" style="
+                        width: 100px;
+                        padding: 8px;
+                        font-size: 18px;
+                        background: rgba(255,255,255,0.1);
+                        border: 2px solid rgba(255,255,255,0.3);
+                        color: white;
+                        border-radius: 10px;
+                        outline: none;">
+                    <button onclick="checkCreatePassword()">CREATE</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="overlayLayer">
+        <div id="countdownText"></div>
+    </div>
+
+    <div id="resultScreen">
+        <h2 id="winnerText" style="font-size: 48px;"></h2>
+        <button onclick="location.reload()" style="background:transparent; border:2px solid white; color:white; padding:10px 30px; font-family:inherit; font-size:24px; cursor:pointer;">RETRY</button>
+    </div>
+
+    <div id="upgradeMenu">
+        <h2>MACHINE UPGRADE</h2>
+        <div id="upgradeList">
+            <!-- 動的に生成 -->
+        </div>
+        <div class="menu-buttons" style="margin-top: 30px;">
+            <button onclick="closeUpgradeMenu()">BACK</button>
+        </div>
+    </div>
+
+    <div id="createMenu">
+        <h2>DESIGN YOUR CAR</h2>
+        <div class="pixel-grid" id="pixelGrid"></div>
+        <div class="palette" id="palette">
+            <div class="color-swatch" style="background: #ff3333;" onclick="selectColor('#ff3333')"></div>
+            <div class="color-swatch" style="background: #3333ff;" onclick="selectColor('#3333ff')"></div>
+            <div class="color-swatch" style="background: #33ff33;" onclick="selectColor('#33ff33')"></div>
+            <div class="color-swatch" style="background: #ffff33;" onclick="selectColor('#ffff33')"></div>
+            <div class="color-swatch" style="background: #ffffff;" onclick="selectColor('#ffffff')"></div>
+            <div class="color-swatch" style="background: #111111;" onclick="selectColor('#111111')"></div>
+            <div class="color-swatch" style="background: #888888;" onclick="selectColor('#888888')"></div>
+            <div class="color-swatch" style="background: transparent; border: 2px dashed #ccc;" onclick="selectColor('transparent')"></div>
+            <div class="color-swatch" id="customColorSlot" style="background: #ffffff;">
+                <input type="color" id="customColorPicker" value="#ffffff" oninput="selectColor(this.value)">
+            </div>
+        </div>
+        <div class="material-selector" id="materialSelector">
+            <button class="material-btn active" id="mat-normal" onclick="selectMaterial('normal', this)">標準 (1.0g)</button>
+            <button class="material-btn" id="mat-absorb" onclick="selectMaterial('absorb', this)">吸震 (1.3g)</button>
+            <div class="material-btn-group" style="border-left:1px solid #666; padding-left:10px;">
+                <span style="font-size:12px; color:#aaa; align-self:center;">メタル:</span>
+                <button class="material-btn" id="mat-metal-H1" onclick="selectMaterial('metal-H1', this)">H1 (3.2)</button>
+                <button class="material-btn" id="mat-metal-H2" onclick="selectMaterial('metal-H2', this)">H2</button>
+                <button class="material-btn" id="mat-metal-H3" onclick="selectMaterial('metal-H3', this)">H3</button>
+                <button class="material-btn" id="mat-metal-H4" onclick="selectMaterial('metal-H4', this)">H4</button>
+                <button class="material-btn" id="mat-metal-H5" onclick="selectMaterial('metal-H5', this)">H5</button>
+                <button class="material-btn" id="mat-metal-H6" onclick="selectMaterial('metal-H6', this)">H6</button>
+                <button class="material-btn" id="mat-metal-H7" onclick="selectMaterial('metal-H7', this)">H7</button>
+                <button class="material-btn" id="mat-metal-H8" onclick="selectMaterial('metal-H8', this)">H8</button>
+                <button class="material-btn" id="mat-metal-H9" onclick="selectMaterial('metal-H9', this)">H9 (1.0)</button>
+            </div>
+        </div>
+        <div id="statusInfo"></div>
+        <div class="menu-buttons">
+            <button onclick="importSpriteCode()">IMPORT CODE</button>
+            <button onclick="exportSpriteCode()">EXPORT CODE</button>
+            <button onclick="closeCreateMenu()">SAVE & BACK</button>
+        </div>
+    </div>
+
+    <div id="gameContainer">
+        <canvas id="p1Canvas" width="400" height="600"></canvas>
+        <canvas id="p2Canvas" width="400" height="600"></canvas>
+    </div>
+
+    <div id="p1Ui" class="ui dashboard">
+        <div>1P SPEED</div>
+        <div class="gauge-container">
+            <div class="gauge-arc"></div>
+            <div id="p1Needle" class="needle"></div>
+        </div>
+        <div><span id="p1Speed">0</span> km/h</div>
+        <div class="lap-counter">LAP: <span id="p1Laps">0</span>/5</div>
+    </div>
+    <div id="p2Ui" class="ui dashboard">
+        <div>2P SPEED</div>
+        <div class="gauge-container">
+            <div class="gauge-arc"></div>
+            <div id="p2Needle" class="needle"></div>
+        </div>
+        <div><span id="p2Speed">0</span> km/h</div>
+        <div class="lap-counter">LAP: <span id="p2Laps">0</span>/5</div>
+    </div>
+
+<script>
+// --- 定数と設定 ---
+const WIDTH = 400; // 各画面の幅
+const HEIGHT = 600; // 画面の高さ
+const TRACK_WIDTH = 1600; // コース全体の幅（スクロール用）
+const TRACK_HEIGHT = 1200; // コース全体の高さ
+const MAX_LAPS = 5;
+
+let gameState = 'HOME'; // HOME, COUNTDOWN, RACING, FINISHED
+
+// エディター設定
+const SPRITE_COLS = 9;
+const SPRITE_ROWS = 14;
+
+// --- マシン性能の設定 ---
+const MACHINE_PRESETS = {
+    blueDragoon: {
+        name: "ブルードラグーン",
+        sprite: [["transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent"],["transparent",{"color":"#888888","material":"metal-H4"},{"color":"#888888","material":"metal-H4"},"transparent","transparent","transparent",{"color":"#888888","material":"metal-H4"},{"color":"#888888","material":"metal-H4"},"transparent"],["transparent",{"color":"#888888","material":"metal-H4"},{"color":"#888888","material":"metal-H4"},{"color":"#888888","material":"metal-H4"},{"color":"#2574f4","material":"normal"},{"color":"#888888","material":"metal-H4"},{"color":"#888888","material":"metal-H4"},{"color":"#888888","material":"metal-H4"},"transparent"],["transparent","transparent",{"color":"#888888","material":"metal-H4"},{"color":"#2574f4","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#888888","material":"metal-H4"},"transparent","transparent"],["transparent","transparent",{"color":"#2574f4","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#2574f4","material":"normal"},"transparent","transparent"],["transparent","transparent",{"color":"#ffffff","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#ffffff","material":"normal"},"transparent","transparent"],["transparent","transparent",{"color":"#888888","material":"metal-H8"},{"color":"#2574f4","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#888888","material":"metal-H8"},"transparent","transparent"],["transparent","transparent",{"color":"#888888","material":"metal-H8"},{"color":"#ffffff","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#ffffff","material":"normal"},{"color":"#888888","material":"metal-H8"},"transparent","transparent"],["transparent",{"color":"#888888","material":"metal-H8"},{"color":"#ffffff","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#ffffff","material":"normal"},{"color":"#888888","material":"metal-H8"},"transparent"],[{"color":"#888888","material":"metal-H8"},{"color":"#ffffff","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#2574f4","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#ffffff","material":"normal"},{"color":"#888888","material":"metal-H8"}],["transparent","transparent",{"color":"#888888","material":"metal-H7"},{"color":"#1b5ac0","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#1b5ac0","material":"normal"},{"color":"#888888","material":"metal-H7"},"transparent","transparent"],["transparent",{"color":"#888888","material":"metal-H7"},{"color":"#888888","material":"metal-H7"},{"color":"#888888","material":"metal-H7"},"transparent",{"color":"#888888","material":"metal-H7"},{"color":"#888888","material":"metal-H7"},{"color":"#888888","material":"metal-H7"},"transparent"],["transparent","transparent",{"color":"#888888","material":"metal-H7"},"transparent","transparent","transparent",{"color":"#888888","material":"metal-H7"},"transparent","transparent"],["transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent"]],
+        stats: {
+            enginePower: 0.23,      // デフォルトより加速が良い
+            turnSpeed: 0.007,       // 旋回性能が低い
+            drag: 0.975,            // 抵抗が少なく最高速が伸びる
+            draftMultiplier: 2.2,   // スリップストリームが非常に強力
+            mass: 1.0,              // 少し重い
+            restitution: 0.8        // 衝撃をやや吸収する
+        }
+    },
+    ragnarokShield: {
+        name: "ラグナロクシールド",
+        sprite: [["transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent"],["transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent"],["transparent","transparent",{"color":"#888888","material":"metal-H5"},{"color":"#888888","material":"metal-H5"},"transparent",{"color":"#888888","material":"metal-H5"},{"color":"#888888","material":"metal-H5"},"transparent","transparent"],["transparent","transparent",{"color":"#888888","material":"metal-H6"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#888888","material":"metal-H6"},"transparent","transparent"],["transparent","transparent",{"color":"#888888","material":"metal-H6"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#888888","material":"metal-H6"},"transparent","transparent"],["transparent","transparent","transparent",{"color":"#111111","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#111111","material":"normal"},"transparent","transparent","transparent"],["transparent","transparent","transparent",{"color":"#111111","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#111111","material":"normal"},"transparent","transparent","transparent"],["transparent","transparent",{"color":"#111111","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#111111","material":"normal"},"transparent","transparent"],["transparent","transparent",{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},"transparent","transparent"],["transparent",{"color":"#888888","material":"metal-H7"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#888888","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#ff0a60","material":"normal"},{"color":"#888888","material":"metal-H7"},"transparent"],["transparent",{"color":"#888888","material":"metal-H7"},{"color":"#111111","material":"absorb"},{"color":"#888888","material":"normal"},{"color":"#888888","material":"normal"},{"color":"#888888","material":"normal"},{"color":"#111111","material":"absorb"},{"color":"#888888","material":"metal-H7"},"transparent"],["transparent","transparent",{"color":"#888888","material":"metal-H7"},{"color":"#111111","material":"absorb"},{"color":"#111111","material":"absorb"},{"color":"#111111","material":"absorb"},{"color":"#888888","material":"metal-H7"},"transparent","transparent"],["transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent"],["transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent","transparent"]],
+        stats: {
+            enginePower: 0.25,      // 加速は強め
+            turnSpeed: 0.009,        // 旋回は強め
+            drag: 0.973,            // 最高速はあまり
+            draftMultiplier: 2.0,
+            mass: 1.0,
+            restitution: 0.8
+        }
+    }
+};
+
+let machineLevels = {
+    blueDragoon: 1
+    , ragnarokShield: 1
+};
+let playerCoins = 0;
+const UPGRADE_COSTS = [10, 100, 200, 500];
+const MAX_LEVEL = 5;
+
+let carPhysics = {
+    mass: 1.0,
+    comOffset: 0,
+    inertia: 1.0,
+    restitution: 0.8
+};
+let customSprite = null; // nullの場合はデフォルト描画
+
+const P1_COLOR = '#ff3333';
+const P2_COLOR = '#3333ff';
+
+// Screen Shake settings
+const MAX_SHAKE_MAGNITUDE = 10; // Maximum shake offset in pixels
+const SHAKE_DECAY_RATE = 0.9; // How fast shake magnitude decays per frame (0.0 - 1.0)
+let screenShakeMagnitude = 0; // Current shake magnitude
+
+// --- キー入力の状態 ---
+const keys = {
+    w: false, a: false, s: false, d: false, // 1P
+    ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false // 2P
+};
+
+// --- クラス定義 ---
+
+// 車（マシン）クラス
+class Car {
+    constructor(x, y, color, controls, preset = MACHINE_PRESETS.blueDragoon, level = 1) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.controls = controls; // {up, down, left, right}
+
+        this.width = 80; // 全長
+        this.height = 51.4; // 車幅 (14:9の比率に厳密に合わせる)
+        this.radius = 26; // 判定半径
+        this.angle = -Math.PI / 2; // 上向きを初期値に
+        this.steeringVisual = 0; // ハンドルの見た目の回転
+        this.sprite = preset ? preset.sprite : null;
+        
+        // 物理パラメータ（プリセットから読み込み）
+        this.vx = 0;
+        this.vy = 0;
+        this.angularVelocity = 0;
+        this.mass = preset ? preset.stats.mass : 1.0;
+        this.restitution = preset ? preset.stats.restitution : 0.8;
+
+        // 周回管理
+        this.laps = 0;
+        this.passedCheckpoint = false;
+        this.prevX = x;
+
+        // レベル補正: レベル5で1.3倍 (1.0 + (level-1) * 0.075)
+        const speedMultiplier = 1.0 + (level - 1) * 0.075;
+        this.enginePower = preset ? preset.stats.enginePower * speedMultiplier : 0.25;
+        this.brakingPower = 0.15;
+        this.drag = preset ? preset.stats.drag : 0.98;
+        this.lateralFriction = 0.7; // グリップ力を高めて操作を安定化
+        this.turnSpeed = preset ? preset.stats.turnSpeed : 0.008;
+        this.draftMultiplier = preset ? preset.stats.draftMultiplier : 2.0;
+        this.angularDamping = 0.88; // キレのあるハンドリングに調整
+        this.isDrafting = false; // スリップストリーム判定
+    }
+
+    update(isOnTrack) {
+        if (gameState !== 'RACING') {
+            this.vx *= 0.95;
+            this.vy *= 0.95;
+            return;
+        }
+        // スリップストリーム中のみ加速力を強化
+        const accel = this.isDrafting ? this.enginePower * this.draftMultiplier : this.enginePower;
+        const turn = this.turnSpeed;
+
+        // アクセル・ブレーキ入力
+        if (keys[this.controls.up]) {
+            this.vx += Math.cos(this.angle) * accel;
+            this.vy += Math.sin(this.angle) * accel;
+        }
+        if (keys[this.controls.down]) {
+            // バックは前進(enginePower)の4割の速度
+            this.vx -= Math.cos(this.angle) * this.enginePower * 0.4;
+            this.vy -= Math.sin(this.angle) * this.enginePower * 0.4;
+        }
+
+        // ハンドル操作
+        const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+        const speedScaled = speed / 8;
+
+        // 前進/後退の判定
+        const forwardV = this.vx * Math.cos(this.angle) + this.vy * Math.sin(this.angle);
+        const direction = forwardV > -0.1 ? 1 : -1;
+
+        // アーケード的ステアリング曲線：低速でもしっかり曲がり、高速でも制御不能にならない
+        let steerEffectiveness = Math.min(1.2, speedScaled * 0.5);
+        if (speed < 0.5) steerEffectiveness = 0;
+        
+        // ビジュアル用のタイヤ回転
+        let targetSteer = 0;
+        if (keys[this.controls.left]) {
+            this.angularVelocity -= turn * steerEffectiveness * direction;
+            targetSteer = -0.5;
+        }
+        if (keys[this.controls.right]) {
+            this.angularVelocity += turn * steerEffectiveness * direction;
+            targetSteer = 0.5;
+        }
+        this.steeringVisual = this.steeringVisual * 0.7 + targetSteer * 0.3;
+
+        // 回転の物理適用
+        this.angularVelocity *= this.angularDamping;
+        this.angle += this.angularVelocity;
+
+
+        // 物理計算：速度の分解（前進方向と横方向）
+        let lateralMag = 0;
+        if (speed > 0.01) {
+            const nx = Math.cos(this.angle); // 前進方向ベクトルX
+            const ny = Math.sin(this.angle); // 前進方向ベクトルY
+            
+            // 現在の速度を前進成分と横成分に投影
+            const forwardMag = this.vx * nx + this.vy * ny;
+            lateralMag = this.vx * (-ny) + this.vy * nx;
+
+            // 横方向の滑りを抑制（ドリフト制御）
+            const newLateralMag = lateralMag * this.lateralFriction;
+            
+            // スモークの発生判定
+            if (Math.abs(lateralMag) > 2.0 && speed > 5) {
+                createSmoke(this.x - nx * 20, this.y - ny * 20);
+            }
+
+            // 速度ベクトルを再構成（標準物理）
+            this.vx = nx * forwardMag + (-ny) * newLateralMag;
+            this.vy = ny * forwardMag + nx * newLateralMag;
+
+            // アーケードアシスト：マシンの向きに合わせて速度ベクトルを強制補正
+            // これにより、滑りながらも車が向いている方向へ進む力が強くなる
+            const arcadeGrip = 0.12; 
+            this.vx = this.vx * (1 - arcadeGrip) + nx * speed * arcadeGrip;
+            this.vy = this.vy * (1 - arcadeGrip) + ny * speed * arcadeGrip;
+        }
+
+        // 抵抗と芝生ペナルティ
+        const currentDrag = isOnTrack ? this.drag : this.drag * 0.9;
+        this.vx *= currentDrag;
+        this.vy *= currentDrag;
+
+        this.prevX = this.x;
+        // 位置更新
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // ワールド境界
+        this.x = Math.max(20, Math.min(TRACK_WIDTH - 20, this.x));
+        this.y = Math.max(20, Math.min(TRACK_HEIGHT - 20, this.y));
+
+        // 周回・チェックポイント判定 (x=800のラインを基準)
+        const lineX = 800;
+        // コース上部 (y=100~350) を左向きに通過でチェックポイント
+        if (this.y > 100 && this.y < 350) {
+            if (this.prevX >= lineX && this.x < lineX) {
+                this.passedCheckpoint = true;
+            }
+        }
+        // コース下部 (y=850~1100) を右向きに通過で周回カウント
+        if (this.y > 850 && this.y < 1100) {
+            if (this.prevX <= lineX && this.x > lineX && this.passedCheckpoint) {
+                this.laps++;
+                this.passedCheckpoint = false;
+            }
+        }
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+
+        // タイヤの描画 (共通)
+        ctx.fillStyle = '#111';
+        const pw = this.width / SPRITE_ROWS;
+        const ph = this.height / SPRITE_COLS;
+        const comXShift = carPhysics.comOffset * pw; 
+
+        // エディタのガイド位置（2x2ブロック）にサイズと位置を合わせる
+        const tw = pw * 2; // タイヤの長さ
+        const th = ph * 2; // タイヤの幅
+        
+        // ガイド位置の計算 (前:r=2.5, 後:r=10.5, 左:c=0.5, 右:c=7.5)
+        // 物理計算の符号に合わせて修正
+        const fx = 4 * pw + comXShift;    // 前方中心
+        const bx = -4 * pw + comXShift;   // 後方中心
+        const ly = -3.5 * ph;             // 左側中心
+        const ry = 3.5 * ph;              // 右側中心
+
+        const drawTire = (tx, ty, isFront) => {
+            ctx.save();
+            ctx.translate(tx, ty);
+            if (isFront) ctx.rotate(this.steeringVisual);
+            ctx.fillRect(-tw / 2, -th / 2, tw, th);
+            ctx.restore();
+        };
+
+        drawTire(fx, ly, true);  // 前左
+        drawTire(fx, ry, true);  // 前右
+        drawTire(bx, ly, false); // 後左
+        drawTire(bx, ry, false); // 後右
+
+        // スリップストリームのエフェクト
+        if (this.isDrafting) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.lineWidth = 2;
+            const time = Date.now() * 0.02;
+            for (let i = 0; i < 2; i++) {
+                const offset = (time + i * 10) % 40;
+                const side = i === 0 ? -this.height/2 - 5 : this.height/2 + 5;
+                ctx.beginPath();
+                ctx.moveTo(30 - offset, side);
+                ctx.lineTo(10 - offset, side);
+                ctx.stroke();
+            }
+        }
+
+        const drawData = this.sprite || customSprite;
+        if (drawData) {
+            // カスタムドット絵の描画
+            for (let r = 0; r < SPRITE_ROWS; r++) {
+                for (let c = 0; c < SPRITE_COLS; c++) {
+                    const pixel = drawData[r][c];
+                    if (pixel && pixel !== 'transparent') {
+                        // エディタの行(r)をX軸(前後)、列(c)をY軸(左右)にマッピング
+                        // r=0(上)がマシンの前、c=0(左)がマシンの左側
+                        const dx = (SPRITE_ROWS / 2 - 1 - r) * pw + comXShift; // 修正済み
+                        const dy = (c - SPRITE_COLS / 2) * ph;
+                        // 隙間ができないよう、わずかに大きく(0.5px)描画
+                        drawPixelWithTexture(ctx, dx, dy, pw + 0.5, ph + 0.5, pixel.color, pixel.material);
+                    }
+                }
+            }
+        } else {
+            // デフォルトの車体
+            ctx.fillStyle = this.color;
+            ctx.fillRect(-this.width / 2, -this.height / 2, this.width, this.height);
+
+            // フロントガラス
+            ctx.fillStyle = '#33ccff';
+            ctx.fillRect(this.width / 4, -this.height / 2 + 4, 8, this.height - 8);
+        }
+        ctx.restore();
+    }
+}
+
+// 素材に応じたテクスチャ描画
+function drawPixelWithTexture(ctx, x, y, w, h, color, material) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+    
+    if (material && material.startsWith('metal-')) { // メタル：光沢のハイライト (グレードに関わらず見た目は同じ)
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(x + w, y + h);
+        ctx.stroke();
+    } else if (material === 'absorb') {
+        // 衝撃吸収：マットな質感
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+        ctx.fillRect(x + w * 0.3, y + h * 0.3, w * 0.4, h * 0.4);
+    }
+}
+
+// スモーク（煙）パーティクル (変更なし)
+let particles = [];
+function createSmoke(x, y) { /* ... */ }
+
+// 火花パーティクル
+function createSparks(x, y, dx, dy) {
+    for (let i = 0; i < 8; i++) {
+        const speed = Math.random() * 5 + 2;
+        particles.push({
+            x: x,
+            y: y,
+            vx: (dx + (Math.random() - 0.5) * 1.5) * speed,
+            vy: (dy + (Math.random() - 0.5) * 1.5) * speed,
+            life: 10 + Math.random() * 15,
+            maxLife: 25,
+            size: 1 + Math.random() * 3,
+            r: 255, g: 150 + Math.random() * 105, b: 50, a: 1.0
+        });
+    }
+}
+
+// Function to trigger screen shake
+function triggerScreenShake(magnitude) {
+    screenShakeMagnitude = Math.min(screenShakeMagnitude + magnitude, MAX_SHAKE_MAGNITUDE);
+}
+
+function updateParticles() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.vx; p.y += p.vy; p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+}
+
+// 車同士の衝突判定と物理応答
+function handleCarCollision(c1, c2) {
+    const dx = c2.x - c1.x;
+    const dy = c2.y - c1.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    const minDistance = c1.radius + c2.radius;
+
+    if (distance < minDistance) {
+        // 衝突方向の法線ベクトル
+        const nx = dx / distance;
+        const ny = dy / distance;
+
+        // 相対速度
+        const rvx = c2.vx - c1.vx;
+        const rvy = c2.vy - c1.vy;
+
+        // 法線方向の相対速度
+        const velAlongNormal = rvx * nx + rvy * ny;
+
+        // 既に離れようとしている場合は処理しない
+        if (velAlongNormal > 0) return;
+
+        // 反発係数の決定
+        const e = (c1.restitution + c2.restitution) / 2;
+
+        // インパルス（衝撃）の大きさを計算
+        let j = -(1 + e) * velAlongNormal;
+        j /= (1 / c1.mass + 1 / c2.mass);
+
+        // 衝撃を適用
+        const impulseX = j * nx;
+        const impulseY = j * ny;
+
+        c1.vx -= (1 / c1.mass) * impulseX;
+        c1.vy -= (1 / c1.mass) * impulseY;
+        c2.vx += (1 / c2.mass) * impulseX;
+        c2.vy += (1 / c2.mass) * impulseY;
+
+        // 重なりを解消（食い込み防止）
+        const overlap = minDistance - distance;
+        const percent = 0.5; // 補正の強さ
+        const slop = 0.01; // 許容誤差
+        const correction = Math.max(overlap - slop, 0) / (1 / c1.mass + 1 / c2.mass) * percent;
+        const cx = correction * nx;
+        const cy = correction * ny;
+        c1.x -= cx * (1 / c1.mass);
+        c1.y -= cy * (1 / c1.mass);
+        c2.x += cx * (1 / c2.mass);
+        c2.y += cy * (1 / c2.mass);
+
+        // Sparks at collision point
+        // Collision point approximation
+        const collisionX = c1.x + nx * c1.radius;
+        const collisionY = c1.y + ny * c1.radius;
+        // Sparks for c1 (away from c2)
+        createSparks(collisionX, collisionY, -nx, -ny);
+        // Sparks for c2 (away from c1)
+        createSparks(collisionX, collisionY, nx, ny);
+
+        // Trigger screen shake based on collision intensity
+        const collisionSpeed = Math.abs(velAlongNormal); // Speed at which cars are colliding
+        const shakeIntensity = Math.min(collisionSpeed * 0.5, 5); // Scale and cap shake magnitude
+        if (shakeIntensity > 0.5) { // Only shake for significant collisions
+            triggerScreenShake(shakeIntensity);
+        }
+    }
+}
+
+// カメラクラス
+class Camera {
+    constructor(width, height) {
+        this.width = width;
+        this.height = height;
+        this.x = 0;
+        this.y = 0;
+    }
+
+    follow(target) {
+        // 常時回転ビューのため、ターゲット座標をそのまま中心として扱う（renderViewで処理）
+        this.x = target.x - this.width / 2;
+        this.y = target.y - this.height / 2;
+    }
+}
+
+
+// --- ゲームの初期化 ---
+
+const p1Canvas = document.getElementById('p1Canvas');
+const p1Ctx = p1Canvas.getContext('2d');
+const p2Canvas = document.getElementById('p2Canvas');
+const p2Ctx = p2Canvas.getContext('2d');
+
+const p1SpeedUi = document.getElementById('p1Speed');
+const p2SpeedUi = document.getElementById('p2Speed');
+const p1Needle = document.getElementById('p1Needle');
+const p2Needle = document.getElementById('p2Needle');
+const p1LapsUi = document.getElementById('p1Laps');
+const p2LapsUi = document.getElementById('p2Laps');
+
+// プレイヤー（スタート位置をずらす）
+let p1, p2;
+p1 = new Car(800, 950, P1_COLOR, { up: 'w', down: 's', left: 'a', right: 'd' }, MACHINE_PRESETS.blueDragoon);
+p2 = new Car(800, 1050, P2_COLOR, { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }, MACHINE_PRESETS.blueDragoon);
+updateHomeLevelDisplay();
+
+// カメラ
+const p1Cam = new Camera(WIDTH, HEIGHT);
+const p2Cam = new Camera(WIDTH, HEIGHT);
+
+
+// --- イベントリスナー ---
+window.addEventListener('keydown', (e) => { if (e.key in keys) { keys[e.key] = true; if(e.key.startsWith('Arrow')) e.preventDefault(); } });
+window.addEventListener('keyup', (e) => { if (e.key in keys) keys[e.key] = false; });
+
+
+// --- 描画ロジック ---
+
+// オーバルコースの物理形状を定義（衝突判定用）
+// 全体：1600x1200, 中心：800, 600
+const trackGeometry = {
+    centerX: 800, centerY: 600,
+    leftCircleX: 500, rightCircleX: 1100, // 円の中心
+    outerRad: 500, innerRad: 250 // 外径、内径
+};
+
+// 壁の判定と押し戻し
+function handleTrackBoundaries(car) {
+    const g = trackGeometry;
+    let dist = 0;
+    let nx = 0, ny = 0; // 壁の法線
+    let isOffRoad = false;
+
+    if (car.x < g.leftCircleX) {
+        // 左カーブ
+        dist = Math.hypot(car.x - g.leftCircleX, car.y - g.centerY);
+        nx = (car.x - g.leftCircleX) / dist;
+        ny = (car.y - g.centerY) / dist;
+    } else if (car.x > g.rightCircleX) {
+        // 右カーブ
+        dist = Math.hypot(car.x - g.rightCircleX, car.y - g.centerY);
+        nx = (car.x - g.rightCircleX) / dist;
+        ny = (car.y - g.centerY) / dist;
+    } else {
+        // 直線
+        dist = Math.abs(car.y - g.centerY);
+        nx = 0;
+        ny = car.y > g.centerY ? 1 : -1;
+    }
+
+    // 外壁衝突
+    if (dist > g.outerRad - car.radius) {
+        const overlap = dist - (g.outerRad - car.radius);
+        car.x -= nx * overlap;
+        car.y -= ny * overlap;
+        
+        // 壁に沿った方向（接線）を計算
+        const tx = -ny;
+        const ty = nx;
+        const dot = car.vx * nx + car.vy * ny;
+
+        if (dot > 0) {
+            // 接線方向の速度成分を取り出し、法線方向（壁に向かう力）を弱めて反射させる
+            const tanSpeed = car.vx * tx + car.vy * ty;
+            car.vx = tx * tanSpeed - nx * dot * 0.2; 
+            car.vy = ty * tanSpeed - ny * dot * 0.2;
+
+            // マシンの向きを壁と平行に補正（一番近い向きを選択）
+            const wallAngle1 = Math.atan2(ty, tx);
+            const wallAngle2 = wallAngle1 + Math.PI;
+            const diff1 = Math.abs(Math.atan2(Math.sin(wallAngle1 - car.angle), Math.cos(wallAngle1 - car.angle)));
+            const diff2 = Math.abs(Math.atan2(Math.sin(wallAngle2 - car.angle), Math.cos(wallAngle2 - car.angle)));
+            const targetAngle = diff1 < diff2 ? wallAngle1 : wallAngle2;
+            // 最短経路で角度を補正
+            const angleError = Math.atan2(Math.sin(targetAngle - car.angle), Math.cos(targetAngle - car.angle));
+            car.angle += angleError * 0.4; 
+
+            // 火花を発生
+            createSparks(car.x + nx * car.radius, car.y + ny * car.radius, -nx, -ny);
+        }
+        isOffRoad = true;
+    }
+    // 内壁衝突
+    if (dist < g.innerRad + car.radius) {
+        const overlap = (g.innerRad + car.radius) - dist;
+        car.x += nx * overlap;
+        car.y += ny * overlap;
+
+        const tx = -ny;
+        const ty = nx;
+        const dot = car.vx * nx + car.vy * ny;
+
+        if (dot < 0) {
+            const tanSpeed = car.vx * tx + car.vy * ty;
+            car.vx = tx * tanSpeed - nx * dot * 0.2;
+            car.vy = ty * tanSpeed - ny * dot * 0.2;
+
+            const wallAngle1 = Math.atan2(ty, tx);
+            const wallAngle2 = wallAngle1 + Math.PI;
+            const diff1 = Math.abs(Math.atan2(Math.sin(wallAngle1 - car.angle), Math.cos(wallAngle1 - car.angle)));
+            const diff2 = Math.abs(Math.atan2(Math.sin(wallAngle2 - car.angle), Math.cos(wallAngle2 - car.angle)));
+            const targetAngle = diff1 < diff2 ? wallAngle1 : wallAngle2;
+            const angleError = Math.atan2(Math.sin(targetAngle - car.angle), Math.cos(targetAngle - car.angle));
+            car.angle += angleError * 0.4;
+
+            // 火花を発生
+            createSparks(car.x - nx * car.radius, car.y - ny * car.radius, nx, ny);
+        }
+        isOffRoad = true;
+    }
+    
+    return !isOffRoad;
+}
+
+// 芝生ペナルティ用の単純チェック
+function checkOnTrack(x, y) {
+    const g = trackGeometry;
+    let distToLeft = Math.hypot(x - g.leftCircleX, y - g.centerY);
+    let distToRight = Math.hypot(x - g.rightCircleX, y - g.centerY);
+    let onTrack = false;
+    if (x >= g.leftCircleX && x <= g.rightCircleX) {
+        if ((y >= g.centerY - g.outerRad && y <= g.centerY - g.innerRad) || (y >= g.centerY + g.innerRad && y <= g.centerY + g.outerRad)) onTrack = true;
+    } else if (x < g.leftCircleX) {
+        if (distToLeft >= g.innerRad && distToLeft <= g.outerRad) onTrack = true;
+    } else if (x > g.rightCircleX) {
+        if (distToRight >= g.innerRad && distToRight <= g.outerRad) onTrack = true;
+    }
+    return onTrack;
+}
+
+// スリップストリーム判定ロジック
+function updateSlipstream(follower, leader) {
+    const dx = leader.x - follower.x;
+    const dy = leader.y - follower.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    follower.isDrafting = false;
+    // 距離が80〜350の間で、マシンの向きが先行車の方を向いているか
+    if (dist > 80 && dist < 350) {
+        const angleToLeader = Math.atan2(dy, dx);
+        const angleDiff = Math.abs(Math.atan2(Math.sin(angleToLeader - follower.angle), Math.cos(angleToLeader - follower.angle)));
+        const relativeAngle = Math.abs(Math.atan2(Math.sin(follower.angle - leader.angle), Math.cos(follower.angle - leader.angle)));
+
+        if (angleDiff < 0.4 && relativeAngle < 0.6) {
+            follower.isDrafting = true;
+        }
+    }
+}
+
+// ワールド全体（コース）を描画する関数
+function drawWorld(ctx) {
+    const g = trackGeometry;
+
+    // 1. 背景（芝生）
+    ctx.fillStyle = '#2e7d32';
+    ctx.fillRect(0, 0, TRACK_WIDTH, TRACK_HEIGHT);
+
+    // 2. アスファルト
+    ctx.fillStyle = '#333';
+    ctx.beginPath();
+    ctx.arc(g.leftCircleX, g.centerY, g.outerRad, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.arc(g.rightCircleX, g.centerY, g.outerRad, (Math.PI * 3) / 2, Math.PI / 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // アスファルトの粒状感（ノイズ）
+    ctx.save();
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = '#fff';
+    for(let i=0; i<400; i++) {
+        const rx = (i * 1234.56) % TRACK_WIDTH;
+        const ry = (i * 789.12) % TRACK_HEIGHT;
+        if (checkOnTrack(rx, ry)) ctx.fillRect(rx, ry, 2, 2);
+    }
+    ctx.restore();
+
+    // 3. 縁石（ゼブラゾーン）
+    const drawCurbs = (radius, width) => {
+        const segments = 60;
+        for (let i = 0; i < segments; i++) {
+            ctx.fillStyle = i % 2 === 0 ? '#fff' : '#f00';
+            const startAngle = (i / segments) * Math.PI * 2;
+            const endAngle = ((i + 1) / segments) * Math.PI * 2;
+            
+            ctx.beginPath();
+            // 円弧部分の縁石
+            ctx.arc(g.leftCircleX, g.centerY, radius, startAngle, endAngle);
+            ctx.arc(g.rightCircleX, g.centerY, radius, startAngle, endAngle);
+            ctx.lineWidth = width;
+            ctx.strokeStyle = ctx.fillStyle;
+            ctx.stroke();
+        }
+    };
+
+    // 4. インフィールド（内側の芝生）
+    ctx.fillStyle = '#2e7d32';
+    ctx.beginPath();
+    ctx.arc(g.leftCircleX, g.centerY, g.innerRad, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.arc(g.rightCircleX, g.centerY, g.innerRad, (Math.PI * 3) / 2, Math.PI / 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // 5. センターライン
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([20, 20]);
+    ctx.beginPath();
+    const centerLineRad = (g.outerRad + g.innerRad) / 2;
+    ctx.arc(g.leftCircleX, g.centerY, centerLineRad, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.arc(g.rightCircleX, g.centerY, centerLineRad, (Math.PI * 3) / 2, Math.PI / 2);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 6. スタートライン（チェッカー）
+    const startX = g.centerX - 10;
+    const startY = g.centerY + g.innerRad;
+    const laneW = g.outerRad - g.innerRad;
+    const cellSize = 10;
+    for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < laneW / cellSize; col++) {
+            ctx.fillStyle = (row + col) % 2 === 0 ? '#fff' : '#000';
+            ctx.fillRect(startX + row * cellSize, startY + col * cellSize, cellSize, cellSize);
+        }
+    }
+}
+
+// 画面全体の描画処理（プレイヤーごとのビュー）
+function renderView(ctx, camera, player, otherPlayer) {
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    ctx.save();
+    
+    // 1. 画面中央に移動
+    ctx.translate(WIDTH / 2, HEIGHT / 2);
+
+    // ズームを1/2にして表示範囲を広げる
+    ctx.scale(0.5, 0.5);
+
+    // Apply screen shake if active
+    if (screenShakeMagnitude > 0) {
+        const shakeX = (Math.random() - 0.5) * 2 * screenShakeMagnitude;
+        const shakeY = (Math.random() - 0.5) * 2 * screenShakeMagnitude;
+        ctx.translate(shakeX, shakeY);
+    }
+    // 2. プレイヤーが常に上を向くようにワールド全体を回転
+    // angle = 0 が右向きなので、-Math.PI/2 して上を向かせる
+    ctx.rotate(-player.angle - Math.PI / 2);
+    // 3. プレイヤーの位置に合わせてワールドをずらす
+    ctx.translate(-player.x, -player.y);
+
+    // コースを描画
+    drawWorld(ctx);
+
+    // パーティクルを描画
+    particles.forEach(p => {
+        ctx.fillStyle = `rgba(${p.r}, ${p.g}, ${p.b}, ${(p.life / p.maxLife) * p.a})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // 両方のプレイヤーを描画
+    player.draw(ctx);
+    otherPlayer.draw(ctx);
+
+    ctx.restore();
+}
+
+
+// --- メインループ ---
+
+function gameLoop() {
+    // 1. 物理更新
+    p1.update(checkOnTrack(p1.x, p1.y));
+    p2.update(checkOnTrack(p2.x, p2.y));
+    updateSlipstream(p1, p2);
+    updateSlipstream(p2, p1);
+    handleTrackBoundaries(p1);
+    handleTrackBoundaries(p2);
+    handleCarCollision(p1, p2);
+    updateParticles();
+
+    // Update screen shake
+    if (screenShakeMagnitude > 0) {
+        screenShakeMagnitude *= SHAKE_DECAY_RATE;
+        if (screenShakeMagnitude < 0.1) { // Stop shaking when magnitude is very small
+            screenShakeMagnitude = 0;
+        }
+    }
+    // 2. カメラ更新
+    p1Cam.follow(p1);
+    p2Cam.follow(p2);
+
+    // 3. 描画
+    renderView(p1Ctx, p1Cam, p1, p2); // 1P画面
+    renderView(p2Ctx, p2Cam, p2, p1); // 2P画面
+
+    // 4. UI更新
+    const p1Speed = Math.sqrt(p1.vx**2 + p1.vy**2) * 20;
+    const p2Speed = Math.sqrt(p2.vx**2 + p2.vy**2) * 20;
+    
+    p1SpeedUi.textContent = Math.round(p1Speed);
+    p2SpeedUi.textContent = Math.round(p2Speed);
+    
+    p1Needle.style.transform = `rotate(${Math.min(90, (p1Speed / 200) * 180 - 90)}deg)`;
+    p2Needle.style.transform = `rotate(${Math.min(90, (p2Speed / 200) * 180 - 90)}deg)`;
+
+    p1LapsUi.textContent = p1.laps;
+    p2LapsUi.textContent = p2.laps;
+
+    // 勝利判定
+    if (gameState === 'RACING') {
+        if (p1.laps >= MAX_LAPS || p2.laps >= MAX_LAPS) {
+            gameState = 'FINISHED';
+            const winner = p1.laps >= MAX_LAPS ? "1P WIN!" : "2P WIN!";
+            document.getElementById('winnerText').textContent = winner;
+            document.getElementById('winnerText').style.color = p1.laps >= MAX_LAPS ? P1_COLOR : P2_COLOR;
+            document.getElementById('resultScreen').style.display = 'flex';
+        }
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+function startGame() { // This function is called when the "PLAY" button is clicked.
+    // 選択されたマシンを適用
+    const p1Machine = document.getElementById('p1MachineSelect').value;
+    const p2Machine = document.getElementById('p2MachineSelect').value;
+
+    p1 = new Car(800, 950, P1_COLOR, { up: 'w', down: 's', left: 'a', right: 'd' }, MACHINE_PRESETS[p1Machine], machineLevels[p1Machine]);
+    p2 = new Car(800, 1050, P2_COLOR, { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }, MACHINE_PRESETS[p2Machine], machineLevels[p2Machine]);
+    p1.angle = p2.angle = 0;
+    p1.prevX = p2.prevX = 800;
+
+    // ホーム画面を非表示にする
+    document.getElementById('homeScreen').style.display = 'none';
+    // UIを表示する
+    document.querySelectorAll('.ui').forEach(el => el.style.display = 'flex');
+    
+    // カウントダウン開始
+    startCountdown();
+}
+
+function startCountdown() {
+    gameState = 'COUNTDOWN';
+    const overlay = document.getElementById('overlayLayer');
+    const text = document.getElementById('countdownText');
+    overlay.style.display = 'flex';
+    
+    let count = 3;
+    const timer = setInterval(() => {
+        if (count > 0) {
+            text.textContent = count;
+            count--;
+        } else if (count === 0) {
+            text.textContent = "GO!";
+            gameState = 'RACING';
+            count--;
+        } else {
+            clearInterval(timer);
+            overlay.style.display = 'none';
+        }
+    }, 1000);
+}
+
+// --- エディター機能 ---
+// 強化メニュー関連
+function openUpgradeMenu() {
+    document.getElementById('homeScreen').style.display = 'none';
+    document.getElementById('upgradeMenu').style.display = 'flex';
+    renderUpgradeList();
+}
+
+function closeUpgradeMenu() {
+    document.getElementById('upgradeMenu').style.display = 'none';
+    document.getElementById('homeScreen').style.display = 'flex';
+    updateHomeLevelDisplay();
+}
+
+function renderUpgradeList() {
+    const list = document.getElementById('upgradeList');
+    list.innerHTML = '';
+    for (const key in MACHINE_PRESETS) {
+        const machine = MACHINE_PRESETS[key];
+        const level = machineLevels[key];
+        const cost = level < MAX_LEVEL ? UPGRADE_COSTS[level - 1] : 0;
+        const div = document.createElement('div');
+        div.className = 'upgrade-item';
+        div.innerHTML = `
+            <h3>${machine.name}</h3>
+            <p>LEVEL: ${level} / ${MAX_LEVEL}</p>
+            <p>Speed: +${((level - 1) * 7.5).toFixed(1)}%</p>
+            <p style="color: #ffd700;">COST: ${level < MAX_LEVEL ? cost + ' COINS' : 'MAX'}</p>
+            <button onclick="upgradeMachine('${key}')" ${level >= MAX_LEVEL || playerCoins < cost ? 'disabled' : ''} style="font-size:18px; padding:10px 20px;">
+                ${level >= MAX_LEVEL ? 'MAX' : 'UPGRADE'}
+            </button>
+        `;
+        list.appendChild(div);
+    }
+}
+
+function upgradeMachine(key) {
+    const level = machineLevels[key];
+    const cost = UPGRADE_COSTS[level - 1];
+    if (level < MAX_LEVEL && playerCoins >= cost) {
+        playerCoins -= cost;
+        machineLevels[key]++;
+        renderUpgradeList();
+    }
+}
+
+function updateHomeLevelDisplay() {
+    const p1m = document.getElementById('p1MachineSelect').value;
+    const p2m = document.getElementById('p2MachineSelect').value;
+    document.getElementById('currentCoins').textContent = playerCoins;
+    document.getElementById('levelDisplay').textContent = `LV: 1P[${machineLevels[p1m]}] 2P[${machineLevels[p2m]}]`;
+}
+
+let isDrawing = false; // ドット絵描画モードのフラグ
+let selectedColor = '#ff3333';
+let selectedMaterial = 'normal'; // 初期選択は'normal'
+const MATERIALS = {
+    normal: { mass: 1.0, restitution: 0.8 },
+    absorb: { mass: 1.3, restitution: 0.56 } // 通常の0.7倍
+};
+
+// メタル素材のグレードを動的に生成
+for (let i = 1; i <= 9; i++) {
+    const restitution = 3.2 - (i - 1) * ((3.2 - 1.0) / 8); // H1=3.2, H9=1.0 で線形補間
+    MATERIALS[`metal-H${i}`] = { mass: 2.0, restitution: restitution };
+}
+
+const spriteData = Array(SPRITE_ROWS).fill().map(() => Array(SPRITE_COLS).fill('transparent')); // Stores the pixel data for the custom car sprite.
+
+// Function to check password and open the create menu
+function checkCreatePassword() {
+    const passwordInput = document.getElementById('createPassword');
+    if (passwordInput.value === '0000') {
+        openCreateMenuInternal();
+    } else {
+        alert('パスワードが違います。');
+        passwordInput.value = ''; // Clear the input field
+    }
+}
+
+function openCreateMenuInternal() { // Renamed from openCreateMenu to be called internally after password check
+    document.getElementById('homeScreen').style.display = 'none';
+    document.getElementById('createMenu').style.display = 'flex';
+    
+    const grid = document.getElementById('pixelGrid');
+    grid.innerHTML = '';
+    for (let r = 0; r < SPRITE_ROWS; r++) {
+        for (let c = 0; c < SPRITE_COLS; c++) {
+            const div = document.createElement('div');
+            div.className = 'pixel'; // 各ピクセル要素にクラスを付与
+            const pixel = spriteData[r][c];
+            if (pixel === 'transparent') {
+                div.style.background = '#333';
+            } else {
+                div.style.background = pixel.color;
+                const overlay = createMaterialOverlayElement(pixel);
+                if (overlay) div.appendChild(overlay);
+            }
+            
+            // タイヤガイドの判定 (5x8の車体を中央に想定した際の位置)
+            const isTirePos = (
+                ((r >= 2 && r <= 3) || (r >= 10 && r <= 11)) && 
+                ((c >= 0 && c <= 1) || (c >= 7 && c <= 8))
+            );
+            if (isTirePos) {
+                const guide = document.createElement('div');
+                guide.className = 'tire-guide';
+                div.appendChild(guide);
+            }
+            
+            // マウスダウンで描画開始
+            div.onmousedown = (e) => {
+                if (e.button === 0) { // 左クリックのみ
+                    isDrawing = true;
+                    drawPixel(r, c, div);
+                }
+            };
+            // マウスオーバーで描画（isDrawingがtrueの場合）
+            div.onmouseover = () => {
+                if (isDrawing) {
+                    drawPixel(r, c, div);
+                }
+            };
+            grid.appendChild(div);
+        }
+    }
+    calculatePhysics();
+}
+
+// 素材オーバーレイ要素を作成するヘルパー
+function createMaterialOverlayElement(pixel) {
+    if (!pixel || pixel === 'transparent') {
+        return null;
+    }
+    const span = document.createElement('span');
+    span.style.cssText = "font-size:9px; color:rgba(255,255,255,0.8); position:absolute; top:2px; left:2px; pointer-events:none; z-index:3; font-weight:bold; text-shadow: 1px 1px 1px #000;";
+    
+    if (pixel.material === 'normal') {
+        span.textContent = 'Std';
+        return span;
+    } else if (pixel.material.startsWith('metal-')) {
+        span.textContent = pixel.material.split('-')[1];
+        return span;
+    } else if (pixel.material === 'absorb') {
+        const div = document.createElement('div');
+        div.style.cssText = "width:100%;height:100%;border:1px inset rgba(255,255,255,0.2); pointer-events:none; z-index:3;";
+        return div;
+    }
+    return null;
+}
+
+// ピクセルを描画するヘルパー関数
+function drawPixel(r, c, divElement) {
+    // 既存の素材オーバーレイを削除（タイヤガイドは残す）
+    Array.from(divElement.children).forEach(child => {
+        if (!child.classList.contains('tire-guide')) {
+            divElement.removeChild(child);
+        }
+    });
+
+    if (selectedColor === 'transparent') {
+        spriteData[r][c] = 'transparent';
+        divElement.style.background = '#333';
+    } else {
+        spriteData[r][c] = { color: selectedColor, material: selectedMaterial };
+        divElement.style.background = selectedColor;
+        const overlay = createMaterialOverlayElement(spriteData[r][c]);
+        if (overlay) divElement.appendChild(overlay);
+    }
+    calculatePhysics();
+}
+
+function selectMaterial(type, element) {
+    selectedMaterial = type;
+    document.querySelectorAll('.material-btn').forEach(btn => btn.classList.remove('active'));
+    if (element) element.classList.add('active');
+}
+
+function calculatePhysics() {
+    let totalMass = 0;
+    let totalRestitution = 0;
+    let pixelCount = 0;
+    let weightedY = 0;
+    
+    for (let r = 0; r < SPRITE_ROWS; r++) {
+        for (let c = 0; c < SPRITE_COLS; c++) {
+            const p = spriteData[r][c];
+            if (p !== 'transparent') {
+                const m = MATERIALS[p.material];
+                pixelCount++;
+                totalMass += m.mass;
+                totalRestitution += m.restitution;
+                // 中心を0とした時の座標 (row 0-9 -> -4.5 to 4.5)
+                weightedY += (r - (SPRITE_ROWS - 1) / 2);
+            }
+        }
+    }
+
+    // 素材の合計重量に基づいて質量を決定
+    carPhysics.mass = Math.max(0.5, totalMass / 20); 
+    // 重心の偏り（前が重いと曲がりやすく、後ろが重いと安定するなどの擬似効果用）
+    carPhysics.comOffset = pixelCount > 0 ? (weightedY / pixelCount) : 0;
+    // 慣性（ピクセルが散らばっているほど、または重いほど大きくなる）
+    carPhysics.inertia = carPhysics.mass * (1 + Math.abs(carPhysics.comOffset) * 0.2);
+    // 反発係数の平均値を計算
+    carPhysics.restitution = pixelCount > 0 ? (totalRestitution / pixelCount) : 0.8;
+
+    document.getElementById('statusInfo').textContent = 
+        `Mass: ${carPhysics.mass.toFixed(2)} | Restit.: ${carPhysics.restitution.toFixed(2)} | COM: ${carPhysics.comOffset.toFixed(2)}`;
+}
+
+function selectColor(color) {
+    selectedColor = color;
+    document.querySelectorAll('.color-swatch').forEach(s => {
+        s.classList.remove('active');
+        // Check if this swatch represents the selected color
+        if (s.id !== 'customColorSlot' && (s.style.backgroundColor === color || (color === 'transparent' && s.style.borderStyle === 'dashed'))) {
+            s.classList.add('active');
+        }
+    }); // 選択された色に対応するスウォッチをアクティブにする
+    
+    const customSlot = document.getElementById('customColorSlot');
+    if (color !== 'transparent' && customSlot) {
+        customSlot.style.backgroundColor = color;
+    }
+}
+
+// マウスボタンが離されたら描画モードを終了
+document.addEventListener('mouseup', () => {
+    isDrawing = false;
+});
+
+function closeCreateMenu() {
+    // 描画用のスプライトデータを更新
+    customSprite = JSON.parse(JSON.stringify(spriteData));
+    // 各プレイヤーに物理設定を反映
+    p1.mass = carPhysics.mass;
+    p2.mass = carPhysics.mass;
+    p1.restitution = carPhysics.restitution;
+    p2.restitution = carPhysics.restitution;
+    
+    document.getElementById('createMenu').style.display = 'none';
+    document.getElementById('homeScreen').style.display = 'flex';
+}
+
+function importSpriteCode() {
+    const code = prompt("デザインコードを貼り付けてください:");
+    if (code) {
+        try {
+            const importedData = JSON.parse(code);
+            if (Array.isArray(importedData) && importedData.length === SPRITE_ROWS) {
+                for (let r = 0; r < SPRITE_ROWS; r++) {
+                    spriteData[r] = importedData[r];
+                }
+                openCreateMenuInternal(); // グリッドを再描画
+            }
+        } catch (e) {
+            alert("無効なコードです。形式を確認してください。");
+        }
+    }
+}
+
+function exportSpriteCode() {
+    const code = JSON.stringify(spriteData);
+    navigator.clipboard.writeText(code)
+        .then(() => {
+            alert("デザインデータをクリップボードにコピーしました！\n（開発者コンソールを開いてcustomSpriteの初期値として貼り付けられます）");
+        })
+        .catch(err => {
+            console.error('クリップボードへのコピーに失敗しました:', err);
+            alert("クリップボードへのコピーに失敗しました。開発者コンソールを確認してください。");
+        });
+}
+
+// 初回起動時にループを開始（背景用）
+gameLoop();
+</script>
+</body>
+</html>
